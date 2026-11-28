@@ -1,0 +1,62 @@
+package jp.tlab.tt01;
+import android.app.*;
+import android.content.*;
+import android.net.*;
+import android.os.*;
+import android.hardware.usb.*;
+import java.net.InetAddress;
+
+/** Boot-persistent passive monitor only. No radio write, audio, or remote authentication. */
+public final class PilotService extends Service {
+    private static final String CHANNEL="tt01_pilot";
+    private static final int ID=21;
+    public static volatile boolean running;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final Runnable poll=new Runnable(){@Override public void run(){if(!enabled(PilotService.this)){stopSelf();return;}try{getSystemService(NotificationManager.class).notify(ID,notification(summary()));}catch(RuntimeException e){android.util.Log.w("TT01Pilot","monitor",e);}handler.postDelayed(this,5000);}};
+    private static SharedPreferences prefs(Context c){return c.getSharedPreferences("pilot_network",Context.MODE_PRIVATE);}
+    public static boolean enabled(Context c){if(!prefs(c).getBoolean("auto_start",false))return false;try{config(c);return true;}catch(IllegalArgumentException e){return false;}}
+    private static PilotConfig config(Context c){SharedPreferences p=prefs(c);return new PilotConfig(p.getInt("mode",-1),p.getInt("uplink",-1),p.getString("radio",""));}
+    public static void enable(Context c){
+        config(c);
+        if(!prefs(c).edit().putBoolean("auto_start",true).commit())throw new IllegalStateException("設定保存失敗");
+        try{c.startForegroundService(new Intent(c,PilotService.class));}
+        catch(RuntimeException e){prefs(c).edit().putBoolean("auto_start",false).commit();throw e;}
+    }
+    public static void disable(Context c){
+        prefs(c).edit().putBoolean("auto_start",false).commit();
+        c.stopService(new Intent(c,PilotService.class));
+    }
+    @Override public void onCreate(){
+        super.onCreate();
+        NotificationChannel ch=new NotificationChannel(CHANNEL,"TT01 常駐監視",NotificationManager.IMPORTANCE_LOW);
+        getSystemService(NotificationManager.class).createNotificationChannel(ch);
+    }
+    @Override public int onStartCommand(Intent i,int flags,int startId){
+        startForeground(ID,notification("起動確認中 / WebTRXコア未統合"));
+        if(!enabled(this)){stopSelf();return START_NOT_STICKY;}
+        running=true;handler.removeCallbacks(poll);handler.post(poll);return START_STICKY;
+    }
+    private Notification notification(String message){
+        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.pilot_icon).setContentTitle("TT01 Pilot 常駐監視").setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setContentIntent(open).setOngoing(true).build();
+    }
+    private String summary(){
+        PilotConfig c=config(this);ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+        boolean eth=false,wifi=false,validated=false,radioEth=false;int matches=0;
+        Network active=cm.getActiveNetwork();
+        InetAddress dest=c.mode==PilotConfig.USB?null:PilotConfig.address(c.radio);
+        for(Network n:cm.getAllNetworks()){
+            NetworkCapabilities caps=cm.getNetworkCapabilities(n);if(caps==null)continue;
+            boolean e=caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),w=caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+            eth|=e;wifi|=w;
+            if((c.uplink==PilotConfig.AUTO&&n.equals(active)&&(e||w))||(c.uplink==PilotConfig.ETH&&e)||(c.uplink==PilotConfig.WIFI&&w))validated|=caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            if(dest!=null&&(e||w)){LinkProperties p=cm.getLinkProperties(n);if(p!=null)for(LinkAddress a:p.getLinkAddresses()){if(!dest.equals(a.getAddress())&&PilotConfig.sameSubnet(a.getAddress(),dest,a.getPrefixLength())){matches++;radioEth|=e;break;}}}
+        }
+        String radio;
+        if(c.mode==PilotConfig.USB){UsbManager u=getSystemService(UsbManager.class);int count=0;if(u!=null)for(UsbDevice d:u.getDeviceList().values())if((d.getVendorId()==0x10c4&&d.getProductId()==0xea60)||d.getVendorId()==0x0c26)count++;radio="USB候補 "+count+"（識別未実行）";}
+        else radio=matches==1&&(c.mode!=PilotConfig.DIRECT||radioEth)?"無線機経路候補あり（通信未実行）":"無線機経路待ち/重複";
+        return "MODE "+(c.mode+1)+" / Ethernet "+(eth?"ON":"OFF")+" / Wi-Fi "+(wifi?"ON":"OFF")+" / 上位回線 "+(validated?"VALIDATED":"待機")+" / "+radio+" / コア未統合";
+    }
+    @Override public IBinder onBind(Intent i){return null;}
+    @Override public void onDestroy(){running=false;handler.removeCallbacks(poll);stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+}

@@ -30,12 +30,13 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         usb = (UsbManager)getSystemService(USB_SERVICE);
         core = new File(getApplicationInfo().nativeLibraryDir, "libwebtrx_exec.so");
-        LinearLayout base = new LinearLayout(this); base.setOrientation(1); base.setPadding(24,16,24,16);
-        TextView title = new TextView(this); title.setText("TT01 WebTRX Pilot 0.2.0 / 実機評価"); title.setTextSize(24); base.addView(title);
+        LinearLayout base = new LinearLayout(this); base.setOrientation(LinearLayout.VERTICAL); base.setPadding(24,16,24,16);
+        TextView title = new TextView(this); title.setText("TT01 WebTRX Pilot 0.2.1 / 実機評価"); title.setTextSize(24); base.addView(title);
         LinearLayout bar = new LinearLayout(this); base.addView(bar);
         button(bar,"再調査",this::refresh); button(bar,"USB許可",this::chooseUsb);
         button(bar,"起動試験",this::confirmLaunch); button(bar,"停止",this::stopCore);
         button(base,"接続方式・ネットワーク設定",()->{if(child!=null&&child.isAlive()){Toast.makeText(this,"先にコアを停止",Toast.LENGTH_SHORT).show();return;}startActivity(new Intent(this,NetworkPilotActivity.class));});
+        button(base,"常駐監視を停止（自動起動もOFF）",()->{PilotService.disable(this);refresh();});
         button(base,"無線機・USB音声評価",()->{ if(child!=null&&child.isAlive()) { Toast.makeText(this,"先にコアを停止",Toast.LENGTH_SHORT).show(); return; } startActivity(new Intent(this,RadioLabActivity.class)); });
         ScrollView scroll = new ScrollView(this); output = new TextView(this); output.setTextSize(16);
         output.setTextIsSelectable(true); scroll.addView(output); base.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -63,6 +64,7 @@ public final class MainActivity extends Activity {
         if(am!=null) for(AudioDeviceInfo a:am.getDevices(AudioManager.GET_DEVICES_ALL)) {
             s.append(a.isSource()?"IN ":"").append(a.isSink()?"OUT ":"").append("type=").append(a.getType()).append(" ").append(a.getProductName()).append(" rates=").append(Arrays.toString(a.getSampleRates())).append('\n');
         }
+        s.append("\n常駐監視: ").append(PilotService.running?"稼働中":"停止").append(" / 自動起動: ").append(PilotService.enabled(this)?"ON":"OFF");
         s.append("\nOfficial Android ARM32 core: ").append(core.isFile()?"同梱あり（適合未検証）":"未同梱");
         s.append("\nProcess: ").append(starting?"starting":child!=null&&child.isAlive()?"running":"stopped");
         s.append("\n作業領域: ").append(getFilesDir()).append("\n起動試験は無線機を外した状態で実施。USB許可はネイティブコアへのFD受け渡しを保証しません。");

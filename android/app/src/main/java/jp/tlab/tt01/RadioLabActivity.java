@@ -28,7 +28,7 @@ public final class RadioLabActivity extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);
         usb=(UsbManager)getSystemService(USB_SERVICE);
-        LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(24,16,24,16);
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,16,24,16);
         TextView warning=new TextView(this);
         warning.setText("試験専用。無線機を受信状態にし、USB SEND/PTTのDTR・RTS割当を解除してください。送信禁止設定を優先。CI-V機種ID照会のみ。");
         l.addView(warning);
