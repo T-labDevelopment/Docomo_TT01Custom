@@ -24,7 +24,7 @@ public final class NetworkPilotActivity extends Activity {
         cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
         prefs=getSharedPreferences("pilot_network",MODE_PRIVATE);
         ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,16,24,16);scroll.addView(l);
-        label(l,"TT01 WebTRX Pilot 0.2.1 — 接続設定");
+        label(l,"TT01 WebTRX Pilot 0.2.2 — 接続設定");
         label(l,"無線機との接続方式");
         mode=spinner(l,new String[]{"MODE 1 / イントラネット IP","MODE 2 / Ethernet直結 + Wi-Fi","MODE 3 / USB"});
         label(l,"無線機 IPv4（MODE 1 / 2）");
@@ -36,10 +36,11 @@ public final class NetworkPilotActivity extends Activity {
         button(l,"設定を保存・経路表示",()->{if(busy)return;try{PilotConfig c=config();save(c);status.setText(snapshot());}catch(Exception e){status.setText("設定エラー: "+e.getMessage());}});
         button(l,"設定完了・常駐監視開始（次回自動起動）",()->{if(busy)return;try{PilotConfig c=config();save(c);PilotService.enable(this);status.setText("常駐監視を開始。WebTRXコアは未統合です。");}catch(Exception e){status.setText("開始失敗: "+e.getMessage());}});
         button(l,"常駐停止・自動起動OFF",()->{PilotService.disable(this);status.setText("自動起動OFF");});
+        button(l,"WebTRX機器登録",()->{if(busy)return;try{save(config());startActivity(new Intent(this,RegistrationActivity.class));}catch(Exception e){status.setText("設定エラー: "+e.getMessage());}});
         test=button(l,"接続経路試験（HTTPS / IP）",this::check);
         usb=button(l,"USB CI-V・受信音声試験",()->{if(!busy)startActivity(new Intent(this,RadioLabActivity.class));});
         status=label(l,"");status.setTextIsSelectable(true);
-        label(l,"この版は接続経路の評価用です。WebTRXログイン・無線機のLAN制御・PTT・送信音声は未実装です。");
+        label(l,"この版は接続経路の評価用です。機器登録は別画面。管理接続・無線機のLAN制御・PTT・送信音声は未実装です。");
         setContentView(scroll);
         mode.setSelection(clamp(prefs.getInt("mode",0)));wan.setSelection(clamp(prefs.getInt("uplink",0)));ip.setText(prefs.getString("radio",""));
         mode.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){

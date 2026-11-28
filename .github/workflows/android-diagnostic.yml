@@ -39,6 +39,11 @@ jobs:
           mkdir -p /tmp/nettest
           javac -d /tmp/nettest android/app/src/main/java/jp/tlab/tt01/PilotConfig.java tests/PilotConfigTest.java
           java -cp /tmp/nettest jp.tlab.tt01.PilotConfigTest
+      - name: Device registration rules tests
+        run: |
+          mkdir -p /tmp/regtest
+          javac -d /tmp/regtest android/app/src/main/java/jp/tlab/tt01/RegistrationRules.java tests/RegistrationRulesTest.java
+          java -cp /tmp/regtest jp.tlab.tt01.RegistrationRulesTest
       - name: Build diagnostic APK without proprietary core
         shell: bash
         run: |
