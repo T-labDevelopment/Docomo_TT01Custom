@@ -24,7 +24,7 @@ public final class NetworkPilotActivity extends Activity {
         cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
         prefs=getSharedPreferences("pilot_network",MODE_PRIVATE);
         ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,16,24,16);scroll.addView(l);
-        label(l,"TT01 WebTRX Pilot 0.2.2 — 接続設定");
+        label(l,"TT01 WebTRX Pilot 0.2.3 — 接続設定");
         label(l,"無線機との接続方式");
         mode=spinner(l,new String[]{"MODE 1 / イントラネット IP","MODE 2 / Ethernet直結 + Wi-Fi","MODE 3 / USB"});
         label(l,"無線機 IPv4（MODE 1 / 2）");

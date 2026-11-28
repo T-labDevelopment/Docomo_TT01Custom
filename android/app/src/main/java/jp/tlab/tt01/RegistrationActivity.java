@@ -22,22 +22,19 @@ public final class RegistrationActivity extends Activity {
     private RegistrationStore store;
     private TextView status,code;
     private EditText name;
-    private Button start,open,cancel;
-    private boolean localBusy,closed;
+    private Button start,manual,open,cancel;
+    private boolean localBusy,closed,resumed;
     private volatile boolean completed;
     @Override public void onCreate(Bundle b){
         super.onCreate(b);store=new RegistrationStore(this);
         ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,16,24,16);scroll.addView(l);
-        label(l,"WebTRX 機器登録 / v0.2.2");
-        label(l,"Googleのログイン・承認はスマートフォンまたはPCのブラウザで行ってください。");
+        label(l,"WebTRX 機器登録 / v0.2.3");
+        label(l,"通常登録はブラウザで承認します。ブラウザが利用できない場合は別端末でデバイスコードを入力してください。");
         name=new EditText(this);name.setSingleLine(true);name.setHint("サーバー表示名");l.addView(name);
-        start=button(l,"登録コードを発行",this::begin);
+        start=button(l,"通常登録（ブラウザで承認）",()->begin(true));
+        manual=button(l,"デバイスコード登録（別端末）",()->begin(false));
         code=label(l,"");code.setTextSize(24);code.setTextIsSelectable(true);
-        open=button(l,"承認ページを開く",()->{
-            String u=approvalUrl;
-            if(!RegistrationRules.approval(u))return;
-            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));}catch(ActivityNotFoundException e){show("ブラウザなし。別の端末で https://webtrx.live/register を開いてください。");}
-        });
+        open=button(l,"承認ページを開く",this::openApproval);
         cancel=button(l,"登録を中止",this::cancel);
         status=label(l,"");status.setTextIsSelectable(true);
         label(l,"管理サーバー接続・無線機制御は未統合。登録済み情報は自動上書きしません。");
@@ -47,18 +44,25 @@ public final class RegistrationActivity extends Activity {
     private TextView label(LinearLayout l,String s){TextView v=new TextView(this);v.setText(s);v.setTextSize(16);l.addView(v);return v;}
     private Button button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());l.addView(b);return b;}
     private void show(String s){status.setText(s);}
-    private void refreshButtons(){start.setEnabled(!localBusy&&!store.exists()&&!inFlight.get());name.setEnabled(!localBusy&&!store.exists());open.setEnabled(localBusy&&approvalUrl!=null&&!cancelled.get());cancel.setEnabled(localBusy&&!cancelled.get()&&!completed);}
+    @Override protected void onResume(){super.onResume();resumed=true;refreshButtons();}
+    @Override protected void onPause(){resumed=false;super.onPause();}
+    private void openApproval(){
+        if(!resumed||!localBusy||cancelled.get()||completed||!RegistrationRules.approval(approvalUrl))return;
+        try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(approvalUrl)));}
+        catch(ActivityNotFoundException|SecurityException e){show("ブラウザ起動不可。表示中のコードを別端末で入力してください。");}
+    }
+    private void refreshButtons(){start.setEnabled(!localBusy&&!store.exists()&&!inFlight.get());manual.setEnabled(start.isEnabled());name.setEnabled(!localBusy&&!store.exists());open.setEnabled(localBusy&&approvalUrl!=null&&!cancelled.get());cancel.setEnabled(localBusy&&!cancelled.get()&&!completed);}
     private void update(String message,String userCode,String url){
         runOnUiThread(()->{if(closed||cancelled.get())return;approvalUrl=url;code.setText(userCode);show(message);refreshButtons();});
     }
-    private void begin(){
+    private void begin(boolean browser){
         String n=name.getText().toString().trim();
         if(!RegistrationRules.valid(n,96)){show("表示名は1～96 UTF-8バイト、制御文字なし");return;}
         if(store.exists()||!inFlight.compareAndSet(false,true)){show("登録済み、または別の登録処理中");return;}
         cancelled.set(false);completed=false;localBusy=true;approvalUrl=null;code.setText("");refreshButtons();show("登録コード要求中");
         worker=new Thread(()->{
             String message;
-            try{enroll(n);message="登録情報保存完了。管理接続は未統合。";}
+            try{enroll(n,browser);message="登録情報保存完了。管理接続は未統合。";}
             catch(Stopped e){message="登録を中止しました。";}
             catch(HttpFailure e){message="登録通信失敗: HTTP "+e.status;}
             catch(Exception e){message="登録失敗: "+e.getClass().getSimpleName()+"（時刻・接続・保存状態を確認）";}
@@ -113,14 +117,21 @@ public final class RegistrationActivity extends Activity {
     private static String required(JSONObject j,String k,int max)throws Exception{
         Object o=j.get(k);if(!(o instanceof String)||!RegistrationRules.valid((String)o,max))throw new IOException("invalid field");return (String)o;
     }
-    private void enroll(String display)throws Exception{
+    private void enroll(String display,boolean browser)throws Exception{
         // Never automatically repeat the initial POST: the server may have processed it.
         JSONObject j=request("/register/start",new JSONObject().put("serverName",display));
         String device=required(j,"deviceCode",512),user=required(j,"userCode",128),url=required(j,"verificationUrl",1024),expires=required(j,"expiresAt",64);
         Object raw=j.get("pollIntervalSec");if(!(raw instanceof Number))throw new IOException("interval");
         double d=((Number)raw).doubleValue();int interval=(int)d;if(d!=interval||!RegistrationRules.interval(interval)||!RegistrationRules.approval(url))throw new IOException("approval response");
         ensureRunning();
-        update("承認待ち / 期限: "+expires+"\n別の端末で https://webtrx.live/register を開いてください。",user,url);
+        runOnUiThread(()->{
+            if(closed||cancelled.get()||completed)return;
+            approvalUrl=url;code.setText(user);
+            show("承認待ち / 期限: "+expires+"\n別端末でも同じコードを利用できます。");
+            refreshButtons();
+            // The user explicitly chose browser registration. Launch once, only while foreground.
+            if(browser&&resumed)openApproval();
+        });
         long end=SystemClock.elapsedRealtime()+900000L;
         int delay=interval;
         while(SystemClock.elapsedRealtime()<end){

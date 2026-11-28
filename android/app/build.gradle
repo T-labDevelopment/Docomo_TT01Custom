@@ -6,8 +6,8 @@ android {
         applicationId 'jp.tlab.tt01'
         minSdk 26
         targetSdk 28 // Internal Android 8 bench deployment; not Play distribution.
-        versionCode 6
-        versionName '0.2.2'
+        versionCode 7
+        versionName '0.2.3'
         ndk { abiFilters 'armeabi-v7a' }
     }
     lint {
