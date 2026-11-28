@@ -21,7 +21,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-          cache-disabled: true
+          cache-disabled: false
+          cache-read-only: false
       - uses: android-actions/setup-android@v4.0.4
         with:
           cmdline-tools-version: '15859902'
@@ -39,7 +40,19 @@ jobs:
           javac -d /tmp/nettest android/app/src/main/java/jp/tlab/tt01/PilotConfig.java tests/PilotConfigTest.java
           java -cp /tmp/nettest jp.tlab.tt01.PilotConfigTest
       - name: Build diagnostic APK without proprietary core
-        run: gradle -p android --no-daemon :app:assembleDebug :app:lintDebug
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3; do
+            if gradle -p android --no-daemon :app:assembleDebug :app:lintDebug 2>&1 | tee "$RUNNER_TEMP/tt01-gradle.log"; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ] || ! grep -Eq '429 from server|HTTP.*429|status code 429' "$RUNNER_TEMP/tt01-gradle.log"; then
+              exit 1
+            fi
+            echo "Maven rate limit; bounded retry $attempt/2"
+            sleep $((30 * attempt))
+          done
       - name: Inspect APK
         run: |
           apk=android/app/build/outputs/apk/debug/app-debug.apk
