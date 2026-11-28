@@ -61,7 +61,7 @@ public final class MainActivity extends Activity {
         }
         s.append("\nAudioPolicy routes (enumeration only):\n");
         AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
-        if(am!=null) for(AudioDeviceInfo a:am.getDevices(AudioManager.GET_DEVICES_ALL)) {
+        if(am!=null) for(AudioDeviceInfo a:am.getDevices(AudioManager.GET_DEVICES_INPUTS | AudioManager.GET_DEVICES_OUTPUTS)) {
             s.append(a.isSource()?"IN ":"").append(a.isSink()?"OUT ":"").append("type=").append(a.getType()).append(" ").append(a.getProductName()).append(" rates=").append(Arrays.toString(a.getSampleRates())).append('\n');
         }
         s.append("\n常駐監視: ").append(PilotService.running?"稼働中":"停止").append(" / 自動起動: ").append(PilotService.enabled(this)?"ON":"OFF");

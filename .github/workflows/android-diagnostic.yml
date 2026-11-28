@@ -45,7 +45,7 @@ jobs:
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk"
-          sha256sum "$apk" > "$apk.sha256"
+          (cd "$(dirname "$apk")" && sha256sum app-debug.apk > app-debug.apk.sha256)
           if unzip -Z1 "$apk" | grep -q '^lib/'; then
             echo 'Unexpected native library in diagnostic APK'
             exit 1
@@ -58,6 +58,11 @@ jobs:
             android/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
           retention-days: 7
+      - name: Print lint summary
+        if: always()
+        run: |
+          report=android/app/build/reports/lint-results-debug.txt
+          if [ -f "$report" ]; then cat "$report"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

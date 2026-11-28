@@ -10,7 +10,13 @@ android {
         versionName '0.2.1'
         ndk { abiFilters 'armeabi-v7a' }
     }
-    lint { textReport = true; textOutput = file("$buildDir/reports/lint-results-debug.txt") }
+    lint {
+        textReport = true
+        textOutput = file("$buildDir/reports/lint-results-debug.txt")
+        // Private Android 8 ADB sideload pilot, not Google Play distribution.
+        // Keep all other lint errors fatal.
+        warning 'ExpiredTargetSdkVersion'
+    }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libwebtrx_exec.so'] } }
 }
