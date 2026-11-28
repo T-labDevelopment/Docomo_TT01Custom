@@ -60,7 +60,7 @@ public final class LocalUpdateActivity extends Activity{
     private void startLan(LinkAddress addr){
         if(!stopped()||!processing.compareAndSet(false,true))return;
         if(staged!=null){staged.delete();staged=null;}
-        select.setEnabled(false);lan.setEnabled(false);install.setEnabled(false);state.setText("LAN受付準備中");
+        select.setEnabled(false);lan.setEnabled(false);install.setEnabled(false);state.setText("LAN受付準備中");PilotStatus.info("UPD-101","LAN受付開始要求（コードとURLは記録しない）");
         new Thread(()->{
             File candidate=null;String message;
             try(LanUpload upload=new LanUpload(addr.getAddress(),addr.getPrefixLength(),getCacheDir())){
@@ -69,8 +69,8 @@ public final class LocalUpdateActivity extends Activity{
                 runOnUiThread(()->{if(!closed){cancelLan.setEnabled(true);state.setText("PCのブラウザで http://"+upload.host()+"/ を開く\n認証コード: "+upload.code()+"\n5分以内 / HTTP・隔離LAN専用");}});
                 candidate=upload.receive();
                 if(closed||!stopped()||!foreground)throw new IOException("cancelled");
-                message=verify(candidate);
-            }catch(Exception e){if(candidate!=null)candidate.delete();candidate=null;message="LAN受付終了 / 検証失敗: "+e.getClass().getSimpleName();}
+                message=verify(candidate);PilotStatus.info("UPD-103","LAN更新APK検証完了");
+            }catch(Exception e){if(candidate!=null)candidate.delete();candidate=null;message="LAN受付終了 / 検証失敗: "+safeReason(e);PilotStatus.warn("UPD-203",message,"隔離LAN・受付期限・APK署名と版を確認");}
             finally{receiver=null;processing.set(false);}
             final File result=candidate;final String msg=message;
             runOnUiThread(()->{if(closed){if(result!=null)result.delete();return;}staged=result;state.setText(msg);select.setEnabled(true);lan.setEnabled(true);cancelLan.setEnabled(false);install.setEnabled(result!=null);});
@@ -79,6 +79,11 @@ public final class LocalUpdateActivity extends Activity{
     private volatile boolean foreground;
     @Override protected void onResume(){super.onResume();foreground=true;}
     @Override protected void onPause(){foreground=false;LanUpload r=receiver;if(r!=null)r.close();super.onPause();}
+    private String safeReason(Exception e){
+        String m=e.getMessage();
+        if(e instanceof IOException&&Arrays.asList("package/version mismatch","signature mismatch","minSdk mismatch","ABI mismatch","cancel/size","open","expired/cancelled","cancelled","request limit").contains(m))return m;
+        return e.getClass().getSimpleName();
+    }
     private long version(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
     @SuppressWarnings("deprecation")
     private String verify(File file)throws Exception{
@@ -111,8 +116,8 @@ public final class LocalUpdateActivity extends Activity{
                     if(in==null)throw new IOException("open");byte[] b=new byte[16384];long total=0;int n;
                     while((n=in.read(b))!=-1){if(closed||!stopped()||(total+=n)>LIMIT)throw new IOException("cancel/size");out.write(b,0,n);}
                 }
-                message=verify(file);
-            }catch(Exception e){if(file!=null)file.delete();file=null;message="検証失敗: "+e.getClass().getSimpleName();}
+                message=verify(file);PilotStatus.info("UPD-102","USB/ローカル更新APK検証完了");
+            }catch(Exception e){if(file!=null)file.delete();file=null;message="検証失敗: "+safeReason(e);PilotStatus.error("UPD-202",message,"同一署名の新しいTT01 APK・容量・USBを確認");}
             final File candidate=file;final String msg=message;processing.set(false);
             runOnUiThread(()->{if(closed){if(candidate!=null)candidate.delete();return;}staged=candidate;state.setText(msg);select.setEnabled(true);lan.setEnabled(true);install.setEnabled(staged!=null);});
         },"local-apk-check").start();
@@ -137,9 +142,9 @@ public final class LocalUpdateActivity extends Activity{
                 if(closed||!stopped())throw new IOException("cancelled");
                 Intent intent=new Intent(this,UpdateResultReceiver.class).setAction("jp.tlab.tt01.UPDATE_RESULT");
                 PendingIntent pending=PendingIntent.getBroadcast(this,id,intent,PendingIntent.FLAG_UPDATE_CURRENT|(Build.VERSION.SDK_INT>=31?PendingIntent.FLAG_MUTABLE:0));
-                try(PackageInstaller.Session session=pi.openSession(id)){session.commit(pending.getIntentSender());committed=true;}
+                try(PackageInstaller.Session session=pi.openSession(id)){session.commit(pending.getIntentSender());committed=true;PilotStatus.info("UPD-104","標準インストーラーへ更新APK引き渡し");}
                 runOnUiThread(()->{if(!closed)state.setText("Androidインストーラーへ引き渡し済み。確認画面に従ってください。");});
-            }catch(Exception e){runOnUiThread(()->{if(!closed)state.setText("更新適用失敗: "+e.getClass().getSimpleName());});}
+            }catch(Exception e){PilotStatus.error("UPD-204","更新適用失敗 ("+e.getClass().getSimpleName()+")","提供元許可・署名・空き容量・停止状態を確認");runOnUiThread(()->{if(!closed)state.setText("更新適用失敗: "+e.getClass().getSimpleName());});}
             finally{if(!committed&&id>=0)try{pi.abandonSession(id);}catch(Exception ignored){}file.delete();processing.set(false);runOnUiThread(()->{if(!closed){select.setEnabled(true);lan.setEnabled(true);}});}
         },"local-apk-install").start();
     }

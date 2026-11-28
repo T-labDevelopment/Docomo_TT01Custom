@@ -18,20 +18,21 @@ public final class PilotService extends Service {
     private final AtomicBoolean busy=new AtomicBoolean();
     private ManagementClient management;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private final Runnable poll=new Runnable(){@Override public void run(){if(!enabled(PilotService.this)){stopSelf();return;}try{String status=summary();PilotStatus.network(status);getSystemService(NotificationManager.class).notify(ID,notification(status));if(busy.compareAndSet(false,true))worker.execute(()->{try{management.tick();}finally{busy.set(false);}});}catch(RuntimeException e){android.util.Log.w("TT01Pilot","monitor",e);}handler.postDelayed(this,5000);}};
+    private final Runnable poll=new Runnable(){@Override public void run(){if(!enabled(PilotService.this)){stopSelf();return;}try{String status=summary();PilotStatus.network(status);getSystemService(NotificationManager.class).notify(ID,notification(status));if(busy.compareAndSet(false,true))worker.execute(()->{try{management.tick();}finally{busy.set(false);}});}catch(RuntimeException e){PilotStatus.error("SYS-201","常駐監視エラー ("+e.getClass().getSimpleName()+")","接続設定・Android権限を確認");}handler.postDelayed(this,5000);}};
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("pilot_network",Context.MODE_PRIVATE);}
     public static boolean enabled(Context c){if(!prefs(c).getBoolean("auto_start",false))return false;try{config(c);return true;}catch(IllegalArgumentException e){return false;}}
     private static PilotConfig config(Context c){SharedPreferences p=prefs(c);return new PilotConfig(p.getInt("mode",-1),p.getInt("uplink",-1),p.getString("radio",""));}
     public static void enable(Context c){
-        if(LocalUpdateActivity.maintenance)throw new IllegalStateException("更新画面を閉じてください");
         config(c);
+        if(LocalUpdateActivity.maintenance)throw new IllegalStateException("更新保守中");
         if(!prefs(c).edit().putBoolean("auto_start",true).commit())throw new IllegalStateException("設定保存失敗");
         try{c.startForegroundService(new Intent(c,PilotService.class));}
         catch(RuntimeException e){prefs(c).edit().putBoolean("auto_start",false).commit();throw e;}
     }
     public static void disable(Context c){
-        if(!prefs(c).edit().putBoolean("auto_start",false).commit())throw new IllegalStateException("停止設定保存失敗");
+        boolean saved=prefs(c).edit().putBoolean("auto_start",false).commit();
         c.stopService(new Intent(c,PilotService.class));
+        if(!saved)throw new IllegalStateException("停止設定保存失敗");
     }
     @Override public void onCreate(){
         super.onCreate();
@@ -42,7 +43,7 @@ public final class PilotService extends Service {
     @Override public int onStartCommand(Intent i,int flags,int startId){
         startForeground(ID,notification("起動確認中 / 管理接続パイロット"));
         if(!enabled(this)){stopSelf();return START_NOT_STICKY;}
-        running=true;handler.removeCallbacks(poll);handler.post(poll);return START_STICKY;
+        running=true;PilotStatus.info("SYS-101","常駐サービス起動");handler.removeCallbacks(poll);handler.post(poll);return START_STICKY;
     }
     private Notification notification(String message){
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,DashboardActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);

@@ -49,6 +49,11 @@ jobs:
           mkdir -p /tmp/uploadtest
           javac -d /tmp/uploadtest android/app/src/main/java/jp/tlab/tt01/{LanUpload,PilotConfig}.java tests/LanUploadTest.java
           java -cp /tmp/uploadtest jp.tlab.tt01.LanUploadTest
+      - name: Development log tests
+        run: |
+          mkdir -p /tmp/devlogtest
+          javac -encoding UTF-8 -d /tmp/devlogtest android/app/src/main/java/jp/tlab/tt01/DevLog.java tests/DevLogTest.java
+          java -cp /tmp/devlogtest jp.tlab.tt01.DevLogTest
       - name: Build diagnostic APK without proprietary core
         shell: bash
         run: |
@@ -86,9 +91,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tt01-update-pair"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tt01-update-pair/TT01_Base_v0.3.1.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tt01-update-pair/TT01_Base_v0.3.3.apk"
           gradle -p android --no-daemon -Ptt01UpdateProbe :app:assembleDebug
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tt01-update-pair/TT01_Update_Test_v0.3.2.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tt01-update-pair/TT01_Update_Test_v0.3.4.apk"
           cd "$RUNNER_TEMP/tt01-update-pair"
           signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
@@ -97,9 +102,9 @@ jobs:
             "$aapt" dump badging "$f" > "$f.badging.txt"
             head -n 1 "$f.badging.txt"
           done
-          diff <(grep 'certificate SHA-256 digest:' TT01_Base_v0.3.1.apk.signer.txt) <(grep 'certificate SHA-256 digest:' TT01_Update_Test_v0.3.2.apk.signer.txt)
-          grep "versionCode='9'" TT01_Base_v0.3.1.apk.badging.txt
-          grep "versionCode='10'" TT01_Update_Test_v0.3.2.apk.badging.txt
+          diff <(grep 'certificate SHA-256 digest:' TT01_Base_v0.3.3.apk.signer.txt) <(grep 'certificate SHA-256 digest:' TT01_Update_Test_v0.3.4.apk.signer.txt)
+          grep "versionCode='11'" TT01_Base_v0.3.3.apk.badging.txt
+          grep "versionCode='12'" TT01_Update_Test_v0.3.4.apk.badging.txt
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:

@@ -70,7 +70,7 @@ final class ManagementClient {
                 @Override public void onClosing(WebSocket ws,int code,String reason){ended(g,ws,"管理接続終了",false);}
                 @Override public void onFailure(WebSocket ws,Throwable error,Response response){
                     int status=response==null?0:response.code();
-                    ended(g,ws,status==0?"管理通信エラー":"管理接続 HTTP "+status,status==401||status==403);
+                    ended(g,ws,status==0?"管理通信エラー ("+error.getClass().getSimpleName()+")":"管理接続 HTTP "+status,status==401||status==403);
                 }
             });
         }catch(Exception e){failed("管理接続準備失敗 ("+e.getClass().getSimpleName()+")",false);}
@@ -98,13 +98,14 @@ final class ManagementClient {
                 // No session, offer, ICE, update or radio-control acknowledgements yet.
                 PilotStatus.note("管理メッセージ受信（未対応処理は実行しない）");
             }
-        }catch(Exception e){PilotStatus.note("管理応答形式不正");}
+        }catch(Exception e){PilotStatus.warn("MGMT-202","管理応答形式不正","通信仕様を確認。生の応答はログに出さない");}
     }
     private synchronized void bad(long g,WebSocket ws){if(g==generation&&ws==socket)failed("未対応バイナリ応答",false);}
     private synchronized void ended(long g,WebSocket ws,String reason,boolean deny){if(!stopped&&g==generation&&ws==socket)failed(reason,deny);}
     private void failed(String reason,boolean deny){
         disconnect();blocked=deny;
         failures=Math.min(failures+1,6);nextAttempt=SystemClock.elapsedRealtime()+Math.min(60000L,5000L*(1L<<failures));
+        PilotStatus.error(deny?"MGMT-401":"MGMT-201",reason,deny?"登録状態を確認。停止・再開で再試験":"上位回線・端末時刻・TLS・サービス状態を確認");
         state(reason+(deny?" / 手動再起動待ち":" / 再接続待ち"));
     }
     private void disconnect(){

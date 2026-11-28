@@ -24,7 +24,7 @@ public final class NetworkPilotActivity extends Activity {
         cm=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
         prefs=getSharedPreferences("pilot_network",MODE_PRIVATE);
         ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,16,24,16);scroll.addView(l);
-        label(l,"TT01 WebTRX Pilot 0.3.1 — 接続設定");
+        label(l,"TT01 WebTRX Pilot "+BuildConfig.VERSION_NAME+" — 接続設定");
         label(l,"無線機との接続方式");
         mode=spinner(l,new String[]{"MODE 1 / イントラネット IP","MODE 2 / Ethernet直結 + Wi-Fi","MODE 3 / USB"});
         label(l,"無線機 IPv4（MODE 1 / 2）");
@@ -39,6 +39,7 @@ public final class NetworkPilotActivity extends Activity {
         button(l,"WebTRX機器登録",()->{if(busy)return;try{save(config());startActivity(new Intent(this,RegistrationActivity.class));}catch(Exception e){status.setText("設定エラー: "+e.getMessage());}});
         test=button(l,"接続経路試験（HTTPS / IP）",this::check);
         usb=button(l,"USB CI-V・受信音声試験",()->{if(!busy)startActivity(new Intent(this,RadioLabActivity.class));});
+        button(l,"詳細・開発ログ",()->startActivity(new Intent(this,DevLogActivity.class)));
         status=label(l,"");status.setTextIsSelectable(true);
         label(l,"この版は接続経路の評価用です。機器登録は別画面。管理接続・無線機のLAN制御・PTT・送信音声は未実装です。");
         setContentView(scroll);
@@ -97,15 +98,15 @@ public final class NetworkPilotActivity extends Activity {
                     s.append("\n無線機向け経路: ").append(name(radio)).append(" / ").append(src.getHostAddress()).append(" → ").append(c.radio).append("\nUDP経路選択のみ成功。無線機応答・WebTRX互換は未確認。");
                 }
                 if(c.mode==PilotConfig.DIRECT){LinkProperties p=cm.getLinkProperties(radio);if(p!=null)for(RouteInfo route:p.getRoutes())if(route.isDefaultRoute())s.append("\n警告: 直結側にデフォルト経路あり");}
-            }catch(Exception e){s.append("\n無線機経路試験失敗: ").append(e.getMessage());}
+            }catch(Exception e){PilotStatus.error("NET-201","無線機経路試験失敗 ("+e.getClass().getSimpleName()+")","IPアドレス・サブネット・直結Ethernetを確認");s.append("\n無線機経路試験失敗: ").append(e.getMessage());}
         }else s.append("\n無線機: USB評価画面で別途確認");
         try{
             up=uplink(c);
             if(c.mode==PilotConfig.DIRECT&&radio!=null&&radio.equals(up))throw new Exception("直結側と上位回線が同一");
             s.append("\n上位回線: ").append(name(up));
             HttpsURLConnection h=(HttpsURLConnection)up.openConnection(new URL(URL_CHECK));
-            try{h.setConnectTimeout(4000);h.setReadTimeout(4000);h.setInstanceFollowRedirects(false);h.setRequestMethod("HEAD");int code=h.getResponseCode();s.append("\nHTTPS/TLS応答: HTTP ").append(code).append("（公開サイト疎通のみ。登録・認証・WebRTC未確認）");}finally{h.disconnect();}
-        }catch(Exception e){s.append("\n上位回線試験失敗: ").append(e.getMessage());}
+            try{h.setConnectTimeout(4000);h.setReadTimeout(4000);h.setInstanceFollowRedirects(false);h.setRequestMethod("HEAD");int code=h.getResponseCode();PilotStatus.info("NET-203","公開サイト HTTPS応答 HTTP "+code+"（認証未確認）");s.append("\nHTTPS/TLS応答: HTTP ").append(code).append("（公開サイト疎通のみ。登録・認証・WebRTC未確認）");}finally{h.disconnect();}
+        }catch(Exception e){PilotStatus.error("NET-202","上位回線試験失敗 ("+e.getClass().getSimpleName()+")","有線/Wi-Fi・DNS・端末時刻を確認");s.append("\n上位回線試験失敗: ").append(e.getMessage());}
         return s.toString();
     }
     private void check(){

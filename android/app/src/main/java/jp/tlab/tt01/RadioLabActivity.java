@@ -56,7 +56,7 @@ public final class RadioLabActivity extends Activity {
                 ports.add(p); labels.add(String.format(Locale.ROOT,"%04X:%04X port %d (%s)",dev.getVendorId(),dev.getProductId(),p.getPortNumber(),dev.getDeviceName()));
             }
         }
-        if(ports.isEmpty()){status.setText("対象USBシリアルなし（CP2102 / Icom CDC ACM）");return;}
+        if(ports.isEmpty()){PilotStatus.warn("RAD-203","対象USBシリアルなし","ケーブル・USB Host認識を確認");status.setText("対象USBシリアルなし（CP2102 / Icom CDC ACM）");return;}
         new AlertDialog.Builder(this).setTitle("無線機CI-Vポートを選択").setItems(labels.toArray(new String[0]),(dialog,i)->{
             UsbSerialPort p=ports.get(i);UsbDevice dev=p.getDriver().getDevice();
             if(!usb.hasPermission(dev)){
@@ -93,7 +93,7 @@ public final class RadioLabActivity extends Activity {
         final ArrayList<AudioDeviceInfo> devices=new ArrayList<>();final ArrayList<String> labels=new ArrayList<>();
         for(AudioDeviceInfo a:am.getDevices(AudioManager.GET_DEVICES_INPUTS))
             if(a.getType()==AudioDeviceInfo.TYPE_USB_DEVICE || a.getType()==AudioDeviceInfo.TYPE_USB_HEADSET){devices.add(a);labels.add(a.getProductName()+" id="+a.getId());}
-        if(devices.isEmpty()){status.setText("Android AudioPolicyにUSB入力なし");return;}
+        if(devices.isEmpty()){PilotStatus.warn("RAD-204","USB音声入力なし","Android AudioPolicy・USB音声対応を確認");status.setText("Android AudioPolicyにUSB入力なし");return;}
         new AlertDialog.Builder(this).setTitle("USB入力を選択（保存なし）").setItems(labels.toArray(new String[0]),(d,i)->start(()->capture(devices.get(i)))).show();
     }
     private String capture(AudioDeviceInfo device){
@@ -124,8 +124,8 @@ public final class RadioLabActivity extends Activity {
     }
     private interface Task{String run()throws Exception;}
     private void start(Task task){
-        if(busy||!visible)return;busy=true;status.setText("試験中...");
-        new Thread(()->{String message;try{message=task.run();}catch(Exception e){message="失敗: "+e.getClass().getSimpleName()+": "+e.getMessage();}final String result=message;
+        if(busy||!visible)return;busy=true;status.setText("試験中...");PilotStatus.info("RAD-101","USB読み取り/RX診断開始");
+        new Thread(()->{String message;try{message=task.run();if(message.startsWith("CI-V機種ID応答:")||message.startsWith("USB受信音声:"))PilotStatus.info("RAD-102",message);else PilotStatus.warn("RAD-201",message,"USB許可・ケーブル・CI-V設定・AudioPolicyを確認");}catch(Exception e){message="失敗: "+e.getClass().getSimpleName();PilotStatus.error("RAD-202",message,"USBケーブル、無線機設定、Android権限を確認");}final String result=message;
             runOnUiThread(()->{busy=false;if(!isDestroyed())status.setText(result);});},"radio-bench").start();
     }
 }

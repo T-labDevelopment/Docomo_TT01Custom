@@ -19,11 +19,12 @@ public final class DashboardActivity extends Activity{
         TextView title=new TextView(this);title.setText("TT01 運用監視");title.setTextSize(24);l.addView(title);
         LinearLayout row=new LinearLayout(this);l.addView(row);
         button(row,"設定・登録",()->startActivity(new Intent(this,NetworkPilotActivity.class)));
-        button(row,"開始",()->{try{PilotService.enable(this);}catch(Exception e){Toast.makeText(this,"接続設定を確認してください",Toast.LENGTH_LONG).show();}});
-        button(row,"停止",()->{try{PilotService.disable(this);}catch(Exception e){Toast.makeText(this,"停止設定保存失敗",Toast.LENGTH_LONG).show();}});
+        button(row,"開始",()->{try{PilotService.enable(this);}catch(Exception e){PilotStatus.error("SYS-101","常駐開始失敗 ("+e.getClass().getSimpleName()+")","接続方式と設定保存を確認");Toast.makeText(this,"接続設定を確認してください",Toast.LENGTH_LONG).show();}});
+        button(row,"停止",()->{try{PilotService.disable(this);}catch(Exception e){PilotStatus.error("SYS-102","停止設定保存失敗","再起動前に自動起動OFFを確認");Toast.makeText(this,"停止設定保存失敗",Toast.LENGTH_LONG).show();}});
         LinearLayout sub=new LinearLayout(this);l.addView(sub);
         button(sub,"実機診断",()->startActivity(new Intent(this,MainActivity.class)));
         button(sub,"ローカル更新",()->startActivity(new Intent(this,LocalUpdateActivity.class)));
+        if(BuildConfig.DEBUG)button(sub,"開発ログ",()->startActivity(new Intent(this,DevLogActivity.class)));
         ScrollView scroll=new ScrollView(this);output=new TextView(this);output.setTextSize(16);output.setTextIsSelectable(true);scroll.addView(output);
         l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
     }
