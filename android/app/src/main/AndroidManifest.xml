@@ -9,7 +9,7 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
-    <application android:label="TT01 WebTRX Pilot" android:icon="@drawable/pilot_icon" android:banner="@drawable/banner" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:name=".PilotApplication" android:label="TT01 WebTRX Pilot" android:icon="@drawable/pilot_icon" android:banner="@drawable/banner" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <receiver android:name=".BootReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>
         <service android:name=".PilotService" android:exported="false"/>
         <activity android:name=".RegistrationActivity" android:exported="false"/>

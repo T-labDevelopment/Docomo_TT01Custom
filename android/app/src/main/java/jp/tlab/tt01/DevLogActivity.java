@@ -13,8 +13,8 @@ import java.util.Locale;
 import android.widget.*;
 
 public final class DevLogActivity extends Activity {
-    private static final int SAVE_LOG=502;
-    private TextView text,saveStatus;
+    private static final int SAVE_LOG=502, AUTO_TREE=503;
+    private TextView text,saveStatus,autoStatus;
     private Button save;
     private static final java.util.concurrent.atomic.AtomicBoolean writing=new java.util.concurrent.atomic.AtomicBoolean();
     private ScrollView scroll;
@@ -36,8 +36,19 @@ public final class DevLogActivity extends Activity {
         Button clear=new Button(this);clear.setText("消去");clear.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("開発ログを消去しますか？").setNegativeButton("中止",null).setPositiveButton("消去",(d,w)->{DevLog.clear();render();}).show());row.addView(clear);
         LinearLayout exportRow=new LinearLayout(this);l.addView(exportRow);
         save=new Button(this);save.setText("USBメモリーにログ保存");save.setOnClickListener(v->chooseSave());exportRow.addView(save);
+        if(BuildConfig.DEBUG){
+            Button auto=new Button(this);auto.setText("自動記録USB保存先（初回のみ）");auto.setOnClickListener(v->chooseTree());exportRow.addView(auto);
+            autoStatus=new TextView(this);autoStatus.setText(AutoJournal.status());l.addView(autoStatus);
+        }
         saveStatus=new TextView(this);saveStatus.setText("全レベルのログをUTF-8テキストで出力");l.addView(saveStatus);
         scroll=new ScrollView(this);text=new TextView(this);text.setTypeface(Typeface.MONOSPACE);text.setTextSize(15);text.setTextIsSelectable(true);scroll.addView(text);l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(l);
+    }
+    private void chooseTree(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+            .putExtra(Intent.EXTRA_LOCAL_ONLY,true);
+        try{startActivityForResult(i,AUTO_TREE);}
+        catch(ActivityNotFoundException|SecurityException e){saveStatus.setText("自動保存先を選択できません。内部自動記録は継続します。");}
     }
     private void chooseSave(){
         if(writing.get())return;
@@ -53,6 +64,13 @@ public final class DevLogActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==AUTO_TREE){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null)try{
+                AutoJournal.selectTree(this,data.getData(),data.getFlags());
+                saveStatus.setText("自動保存先を設定しました。以後の操作は不要です。");
+            }catch(Exception e){saveStatus.setText("USB保存先設定失敗。USB/SDのフォルダーと権限を確認してください。内部記録は継続します。");}
+            return;
+        }
         if(request!=SAVE_LOG||result!=RESULT_OK||data==null||data.getData()==null)return;
         if(!writing.compareAndSet(false,true)){saveStatus.setText("別のログ保存処理中");return;}
         final Uri dest=data.getData();
@@ -81,7 +99,7 @@ public final class DevLogActivity extends Activity {
             runOnUiThread(()->{if(!isDestroyed()){save.setEnabled(true);saveStatus.setText("保存完了。USBメモリー内のTXTをPCからチャットに添付してください。");}});
         },"log-export").start();
     }
-    private void render(){int min=filter.getSelectedItemPosition();long rev=DevLog.revision();if(rev==last&&min==lastFilter)return;last=rev;lastFilter=min;text.setText(DevLog.read(min));if(follow.isChecked())scroll.post(()->scroll.fullScroll(ScrollView.FOCUS_DOWN));}
+    private void render(){if(autoStatus!=null)autoStatus.setText(AutoJournal.status());int min=filter.getSelectedItemPosition();long rev=DevLog.revision();if(rev==last&&min==lastFilter)return;last=rev;lastFilter=min;text.setText(DevLog.read(min));if(follow.isChecked())scroll.post(()->scroll.fullScroll(ScrollView.FOCUS_DOWN));}
     @Override protected void onResume(){super.onResume();handler.removeCallbacks(tick);handler.post(tick);}
     @Override protected void onPause(){handler.removeCallbacks(tick);super.onPause();}
 }
