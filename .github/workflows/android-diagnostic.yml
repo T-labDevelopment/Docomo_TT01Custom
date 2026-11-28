@@ -1,4 +1,4 @@
-name: TT01 diagnostic APK
+name: TT01 pilot APK
 on:
   push:
     branches: ['work/android-arm32-v0.1.0']
@@ -33,6 +33,11 @@ jobs:
           mkdir -p /tmp/civtest
           javac -d /tmp/civtest android/app/src/main/java/jp/tlab/tt01/CivProbe.java tests/CivProbeTest.java
           java -cp /tmp/civtest jp.tlab.tt01.CivProbeTest
+      - name: Network configuration tests
+        run: |
+          mkdir -p /tmp/nettest
+          javac -d /tmp/nettest android/app/src/main/java/jp/tlab/tt01/PilotConfig.java tests/PilotConfigTest.java
+          java -cp /tmp/nettest jp.tlab.tt01.PilotConfigTest
       - name: Build diagnostic APK without proprietary core
         run: gradle -p android --no-daemon :app:assembleDebug :app:lintDebug
       - name: Inspect APK
@@ -47,9 +52,16 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: tt01-diagnostic-debug
+          name: tt01-pilot-debug
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tt01-lint-reports
+          path: android/app/build/reports/lint-results-debug.*
+          if-no-files-found: ignore
           retention-days: 7

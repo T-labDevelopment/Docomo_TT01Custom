@@ -31,16 +31,17 @@ public final class MainActivity extends Activity {
         usb = (UsbManager)getSystemService(USB_SERVICE);
         core = new File(getApplicationInfo().nativeLibraryDir, "libwebtrx_exec.so");
         LinearLayout base = new LinearLayout(this); base.setOrientation(1); base.setPadding(24,16,24,16);
-        TextView title = new TextView(this); title.setText("TT01 WebTRX Lab 0.1.1 / 実機評価"); title.setTextSize(24); base.addView(title);
+        TextView title = new TextView(this); title.setText("TT01 WebTRX Pilot 0.2.0 / 実機評価"); title.setTextSize(24); base.addView(title);
         LinearLayout bar = new LinearLayout(this); base.addView(bar);
         button(bar,"再調査",this::refresh); button(bar,"USB許可",this::chooseUsb);
         button(bar,"起動試験",this::confirmLaunch); button(bar,"停止",this::stopCore);
+        button(base,"接続方式・ネットワーク設定",()->{if(child!=null&&child.isAlive()){Toast.makeText(this,"先にコアを停止",Toast.LENGTH_SHORT).show();return;}startActivity(new Intent(this,NetworkPilotActivity.class));});
         button(base,"無線機・USB音声評価",()->{ if(child!=null&&child.isAlive()) { Toast.makeText(this,"先にコアを停止",Toast.LENGTH_SHORT).show(); return; } startActivity(new Intent(this,RadioLabActivity.class)); });
         ScrollView scroll = new ScrollView(this); output = new TextView(this); output.setTextSize(16);
         output.setTextIsSelectable(true); scroll.addView(output); base.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(base);
         IntentFilter f = new IntentFilter(USB_PERMISSION); f.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
-        registerReceiver(receiver,f); refresh();
+        if(Build.VERSION.SDK_INT>=33) registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED); else registerReceiver(receiver,f); refresh();
     }
     private void button(LinearLayout row,String label,Runnable action) { Button b=new Button(this); b.setText(label); b.setOnClickListener(v->action.run()); row.addView(b); }
     private void refresh() {

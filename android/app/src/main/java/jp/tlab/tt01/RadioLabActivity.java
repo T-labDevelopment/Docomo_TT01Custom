@@ -37,7 +37,7 @@ public final class RadioLabActivity extends Activity {
         Button civ=new Button(this);civ.setText("CI-V 読み取り試験");civ.setOnClickListener(v->selectRadio());l.addView(civ);
         Button rx=new Button(this);rx.setText("USB受信音声試験（約1秒）");rx.setOnClickListener(v->selectAudio());l.addView(rx);
         status=new TextView(this);status.setText("準備完了 / 音声は保存しません");status.setTextIsSelectable(true);l.addView(status);
-        setContentView(l);registerReceiver(receiver,new IntentFilter(PERMISSION));
+        setContentView(l);IntentFilter f=new IntentFilter(PERMISSION);if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,f);
     }
     @Override protected void onStart(){super.onStart();visible=true;}
     @Override protected void onStop(){visible=false;super.onStop();}
@@ -97,6 +97,7 @@ public final class RadioLabActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("USB入力を選択（保存なし）").setItems(labels.toArray(new String[0]),(d,i)->start(()->capture(devices.get(i)))).show();
     }
     private String capture(AudioDeviceInfo device){
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return "録音権限なし";
         final int rate=48000,mask=AudioFormat.CHANNEL_IN_MONO,enc=AudioFormat.ENCODING_PCM_16BIT;
         int min=AudioRecord.getMinBufferSize(rate,mask,enc);if(min<=0)return "48kHz mono PCM16非対応";
         AudioRecord r=new AudioRecord(MediaRecorder.AudioSource.DEFAULT,rate,mask,enc,Math.max(min*2,8192));

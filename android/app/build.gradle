@@ -6,10 +6,11 @@ android {
         applicationId 'jp.tlab.tt01'
         minSdk 26
         targetSdk 28 // Internal Android 8 bench deployment; not Play distribution.
-        versionCode 3
-        versionName '0.1.1'
+        versionCode 4
+        versionName '0.2.0'
         ndk { abiFilters 'armeabi-v7a' }
     }
+    lint { textReport = true; textOutput = file("$buildDir/reports/lint-results-debug.txt") }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libwebtrx_exec.so'] } }
 }
