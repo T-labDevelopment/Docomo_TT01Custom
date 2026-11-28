@@ -5,14 +5,20 @@ import android.net.*;
 import android.os.*;
 import android.hardware.usb.*;
 import java.net.InetAddress;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Boot-persistent passive monitor only. No radio write, audio, or remote authentication. */
+/** Boot-persistent monitor and management handshake; no remote radio sessions. */
 public final class PilotService extends Service {
     private static final String CHANNEL="tt01_pilot";
     private static final int ID=21;
     public static volatile boolean running;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private final AtomicBoolean busy=new AtomicBoolean();
+    private ManagementClient management;
     private final Handler handler=new Handler(Looper.getMainLooper());
-    private final Runnable poll=new Runnable(){@Override public void run(){if(!enabled(PilotService.this)){stopSelf();return;}try{getSystemService(NotificationManager.class).notify(ID,notification(summary()));}catch(RuntimeException e){android.util.Log.w("TT01Pilot","monitor",e);}handler.postDelayed(this,5000);}};
+    private final Runnable poll=new Runnable(){@Override public void run(){if(!enabled(PilotService.this)){stopSelf();return;}try{String status=summary();PilotStatus.network(status);getSystemService(NotificationManager.class).notify(ID,notification(status));if(busy.compareAndSet(false,true))worker.execute(()->{try{management.tick();}finally{busy.set(false);}});}catch(RuntimeException e){android.util.Log.w("TT01Pilot","monitor",e);}handler.postDelayed(this,5000);}};
     private static SharedPreferences prefs(Context c){return c.getSharedPreferences("pilot_network",Context.MODE_PRIVATE);}
     public static boolean enabled(Context c){if(!prefs(c).getBoolean("auto_start",false))return false;try{config(c);return true;}catch(IllegalArgumentException e){return false;}}
     private static PilotConfig config(Context c){SharedPreferences p=prefs(c);return new PilotConfig(p.getInt("mode",-1),p.getInt("uplink",-1),p.getString("radio",""));}
@@ -28,11 +34,12 @@ public final class PilotService extends Service {
     }
     @Override public void onCreate(){
         super.onCreate();
+        management=new ManagementClient(this);
         NotificationChannel ch=new NotificationChannel(CHANNEL,"TT01 常駐監視",NotificationManager.IMPORTANCE_LOW);
         getSystemService(NotificationManager.class).createNotificationChannel(ch);
     }
     @Override public int onStartCommand(Intent i,int flags,int startId){
-        startForeground(ID,notification("起動確認中 / WebTRXコア未統合"));
+        startForeground(ID,notification("起動確認中 / 管理接続パイロット"));
         if(!enabled(this)){stopSelf();return START_NOT_STICKY;}
         running=true;handler.removeCallbacks(poll);handler.post(poll);return START_STICKY;
     }
@@ -55,8 +62,8 @@ public final class PilotService extends Service {
         String radio;
         if(c.mode==PilotConfig.USB){UsbManager u=getSystemService(UsbManager.class);int count=0;if(u!=null)for(UsbDevice d:u.getDeviceList().values())if((d.getVendorId()==0x10c4&&d.getProductId()==0xea60)||d.getVendorId()==0x0c26)count++;radio="USB候補 "+count+"（識別未実行）";}
         else radio=matches==1&&(c.mode!=PilotConfig.DIRECT||radioEth)?"無線機経路候補あり（通信未実行）":"無線機経路待ち/重複";
-        return "MODE "+(c.mode+1)+" / Ethernet "+(eth?"ON":"OFF")+" / Wi-Fi "+(wifi?"ON":"OFF")+" / 上位回線 "+(validated?"VALIDATED":"待機")+" / "+radio+" / コア未統合";
+        return "MODE "+(c.mode+1)+" / Ethernet "+(eth?"ON":"OFF")+" / Wi-Fi "+(wifi?"ON":"OFF")+" / 上位回線 "+(validated?"VALIDATED":"待機")+" / "+radio+" / 遠隔運用未統合";
     }
     @Override public IBinder onBind(Intent i){return null;}
-    @Override public void onDestroy(){running=false;handler.removeCallbacks(poll);stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+    @Override public void onDestroy(){running=false;handler.removeCallbacks(poll);if(management!=null)management.close();worker.shutdownNow();PilotStatus.note("常駐停止");stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
 }
