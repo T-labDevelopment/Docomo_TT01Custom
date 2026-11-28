@@ -2,7 +2,8 @@ package jp.tlab.tt01;
 import android.app.*;
 import android.content.*;
 import android.content.pm.*;
-import android.net.Uri;
+import android.net.*;
+import java.net.InetAddress;
 import android.os.*;
 import android.provider.Settings;
 import android.widget.*;
@@ -11,28 +12,73 @@ import java.security.MessageDigest;
 import java.util.*;
 import java.util.zip.ZipFile;
 
-/** Local document-picker intake; no network upload listener in this revision. */
+/** Local-only APK intake. LAN upload is an isolated-network bench feature. */
 public final class LocalUpdateActivity extends Activity{
     private static final int PICK=301;
     private static final long LIMIT=64L*1024*1024;
     private static final java.util.concurrent.atomic.AtomicBoolean processing=new java.util.concurrent.atomic.AtomicBoolean();
     private TextView state;
-    private Button select,install;
+    private Button select,install,lan,cancelLan;
+    private volatile LanUpload receiver;
+    static volatile boolean maintenance;
+    private boolean ownsMaintenance;
     private File staged;
     private volatile boolean closed;
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,16,24,16);
-        state=new TextView(this);state.setText("署名済み更新APKを端末内またはUSBから選択します。LANブラウザ受付は未実装。先に常駐サービスを停止してください。");l.addView(state);
-        select=button(l,"更新APKを選択",()->{if(PilotService.running||PilotService.enabled(this)){state.setText("先に運用停止・自動起動OFF");return;}
+        super.onCreate(b);if(!maintenance){maintenance=true;ownsMaintenance=true;}LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,16,24,16);
+        state=new TextView(this);state.setText("PC等のLANアップロードまたはUSBメモリーから署名済みAPKを選択します。先に常駐サービスを停止してください。LAN受付は隔離LAN専用の検証機能です。");l.addView(state);
+        select=button(l,"USBメモリーから更新APKを選択",()->{if(!ownsMaintenance||PilotService.running||PilotService.enabled(this)){state.setText("先に運用停止・自動起動OFF");return;}
             if(processing.get()){state.setText("別の更新処理中");return;}
-            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/vnd.android.package-archive").addCategory(Intent.CATEGORY_OPENABLE);
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/vnd.android.package-archive").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY,true);
             try{startActivityForResult(i,PICK);}catch(ActivityNotFoundException e){state.setText("ファイル選択アプリなし。ADB更新を使用してください。");}});
+        lan=button(l,"PCからLANアップロード",this::chooseLan);
+        cancelLan=button(l,"LAN受付を終了",()->{LanUpload r=receiver;if(r!=null)r.close();});cancelLan.setEnabled(false);
         install=button(l,"検証済みAPKを適用",this::confirm);install.setEnabled(false);
         button(l,"提供元の許可設定",()->{try{startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));}catch(ActivityNotFoundException e){state.setText("設定画面非対応");}});
         setContentView(l);
     }
     private Button button(LinearLayout l,String s,Runnable action){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->action.run());l.addView(b);return b;}
-    private boolean stopped(){return !PilotService.running&&!PilotService.enabled(this);}
+    private boolean stopped(){return ownsMaintenance&&!PilotService.running&&!PilotService.enabled(this);}
+    private void chooseLan(){
+        if(!stopped()||processing.get()){state.setText("先に運用停止・自動起動OFF");return;}
+        ConnectivityManager cm=getSystemService(ConnectivityManager.class);
+        ArrayList<LinkAddress> candidates=new ArrayList<>();
+        for(Network n:cm.getAllNetworks()){
+            NetworkCapabilities cap=cm.getNetworkCapabilities(n);LinkProperties p=cm.getLinkProperties(n);
+            if(cap==null||p==null||!(cap.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)||cap.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)))continue;
+            for(LinkAddress addr:p.getLinkAddresses())if(LanUpload.privateAddress(addr.getAddress())&&addr.getPrefixLength()>=8&&addr.getPrefixLength()<=30)candidates.add(addr);
+        }
+        if(candidates.isEmpty()){state.setText("プライベートIPv4のLAN接続がありません");return;}
+        String[] names=new String[candidates.size()];for(int i=0;i<names.length;i++)names[i]=candidates.get(i).toString();
+        new AlertDialog.Builder(this).setTitle("隔離LANのIPを選択").setItems(names,(d,i)->{
+            LinkAddress addr=candidates.get(i);
+            new AlertDialog.Builder(this).setTitle("LANアップロード試験")
+                .setMessage("HTTP通信は暗号化されません。隔離した信頼できるLANでのみ使用してください。受付は5分間、本体で適用承認が必要です。")
+                .setNegativeButton("中止",null).setPositiveButton("隔離LAN確認・開始",(x,y)->startLan(addr)).show();
+        }).show();
+    }
+    private void startLan(LinkAddress addr){
+        if(!stopped()||!processing.compareAndSet(false,true))return;
+        if(staged!=null){staged.delete();staged=null;}
+        select.setEnabled(false);lan.setEnabled(false);install.setEnabled(false);state.setText("LAN受付準備中");
+        new Thread(()->{
+            File candidate=null;String message;
+            try(LanUpload upload=new LanUpload(addr.getAddress(),addr.getPrefixLength(),getCacheDir())){
+                receiver=upload;
+                if(closed||!stopped()||!foreground)throw new IOException("cancelled");
+                runOnUiThread(()->{if(!closed){cancelLan.setEnabled(true);state.setText("PCのブラウザで http://"+upload.host()+"/ を開く\n認証コード: "+upload.code()+"\n5分以内 / HTTP・隔離LAN専用");}});
+                candidate=upload.receive();
+                if(closed||!stopped()||!foreground)throw new IOException("cancelled");
+                message=verify(candidate);
+            }catch(Exception e){if(candidate!=null)candidate.delete();candidate=null;message="LAN受付終了 / 検証失敗: "+e.getClass().getSimpleName();}
+            finally{receiver=null;processing.set(false);}
+            final File result=candidate;final String msg=message;
+            runOnUiThread(()->{if(closed){if(result!=null)result.delete();return;}staged=result;state.setText(msg);select.setEnabled(true);lan.setEnabled(true);cancelLan.setEnabled(false);install.setEnabled(result!=null);});
+        },"local-lan-upload").start();
+    }
+    private volatile boolean foreground;
+    @Override protected void onResume(){super.onResume();foreground=true;}
+    @Override protected void onPause(){foreground=false;LanUpload r=receiver;if(r!=null)r.close();super.onPause();}
     private long version(PackageInfo p){return Build.VERSION.SDK_INT>=28?p.getLongVersionCode():p.versionCode;}
     @SuppressWarnings("deprecation")
     private String verify(File file)throws Exception{
@@ -56,7 +102,7 @@ public final class LocalUpdateActivity extends Activity{
     @Override protected void onActivityResult(int req,int result,Intent data){
         super.onActivityResult(req,result,data);
         if(req!=PICK||result!=RESULT_OK||data==null||data.getData()==null||!stopped()||!processing.compareAndSet(false,true))return;
-        select.setEnabled(false);install.setEnabled(false);Uri uri=data.getData();if(staged!=null){staged.delete();staged=null;}
+        select.setEnabled(false);lan.setEnabled(false);install.setEnabled(false);Uri uri=data.getData();if(staged!=null){staged.delete();staged=null;}
         new Thread(()->{
             File file=null;String message;
             try{
@@ -68,7 +114,7 @@ public final class LocalUpdateActivity extends Activity{
                 message=verify(file);
             }catch(Exception e){if(file!=null)file.delete();file=null;message="検証失敗: "+e.getClass().getSimpleName();}
             final File candidate=file;final String msg=message;processing.set(false);
-            runOnUiThread(()->{if(closed){if(candidate!=null)candidate.delete();return;}staged=candidate;state.setText(msg);select.setEnabled(true);install.setEnabled(staged!=null);});
+            runOnUiThread(()->{if(closed){if(candidate!=null)candidate.delete();return;}staged=candidate;state.setText(msg);select.setEnabled(true);lan.setEnabled(true);install.setEnabled(staged!=null);});
         },"local-apk-check").start();
     }
     private void confirm(){
@@ -78,7 +124,7 @@ public final class LocalUpdateActivity extends Activity{
     }
     private void apply(){
         if(staged==null||!stopped()||!processing.compareAndSet(false,true))return;
-        File file=staged;staged=null;select.setEnabled(false);install.setEnabled(false);
+        File file=staged;staged=null;select.setEnabled(false);lan.setEnabled(false);install.setEnabled(false);
         new Thread(()->{
             PackageInstaller pi=getPackageManager().getPackageInstaller();int id=-1;boolean committed=false;
             try{
@@ -94,8 +140,8 @@ public final class LocalUpdateActivity extends Activity{
                 try(PackageInstaller.Session session=pi.openSession(id)){session.commit(pending.getIntentSender());committed=true;}
                 runOnUiThread(()->{if(!closed)state.setText("Androidインストーラーへ引き渡し済み。確認画面に従ってください。");});
             }catch(Exception e){runOnUiThread(()->{if(!closed)state.setText("更新適用失敗: "+e.getClass().getSimpleName());});}
-            finally{if(!committed&&id>=0)try{pi.abandonSession(id);}catch(Exception ignored){}file.delete();processing.set(false);runOnUiThread(()->{if(!closed)select.setEnabled(true);});}
+            finally{if(!committed&&id>=0)try{pi.abandonSession(id);}catch(Exception ignored){}file.delete();processing.set(false);runOnUiThread(()->{if(!closed){select.setEnabled(true);lan.setEnabled(true);}});}
         },"local-apk-install").start();
     }
-    @Override protected void onDestroy(){closed=true;if(staged!=null)staged.delete();super.onDestroy();}
+    @Override protected void onDestroy(){closed=true;LanUpload r=receiver;if(r!=null)r.close();if(staged!=null)staged.delete();if(ownsMaintenance)maintenance=false;super.onDestroy();}
 }

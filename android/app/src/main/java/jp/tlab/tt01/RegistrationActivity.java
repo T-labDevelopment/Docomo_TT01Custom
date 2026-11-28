@@ -28,7 +28,7 @@ public final class RegistrationActivity extends Activity {
     @Override public void onCreate(Bundle b){
         super.onCreate(b);store=new RegistrationStore(this);
         ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(24,16,24,16);scroll.addView(l);
-        label(l,"WebTRX 機器登録 / v0.3.0");
+        label(l,"WebTRX 機器登録 / v0.3.1");
         label(l,"通常登録はブラウザで承認します。ブラウザが利用できない場合は別端末でデバイスコードを入力してください。");
         name=new EditText(this);name.setSingleLine(true);name.setHint("サーバー表示名");l.addView(name);
         start=button(l,"通常登録（ブラウザで承認）",()->begin(true));

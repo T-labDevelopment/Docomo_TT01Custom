@@ -44,6 +44,11 @@ jobs:
           mkdir -p /tmp/regtest
           javac -d /tmp/regtest android/app/src/main/java/jp/tlab/tt01/RegistrationRules.java tests/RegistrationRulesTest.java
           java -cp /tmp/regtest jp.tlab.tt01.RegistrationRulesTest
+      - name: LAN upload address rules
+        run: |
+          mkdir -p /tmp/uploadtest
+          javac -d /tmp/uploadtest android/app/src/main/java/jp/tlab/tt01/{LanUpload,PilotConfig}.java tests/LanUploadTest.java
+          java -cp /tmp/uploadtest jp.tlab.tt01.LanUploadTest
       - name: Build diagnostic APK without proprietary core
         shell: bash
         run: |
@@ -74,6 +79,32 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build same-signer update test pair
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tt01-update-pair"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tt01-update-pair/TT01_Base_v0.3.1.apk"
+          gradle -p android --no-daemon -Ptt01UpdateProbe :app:assembleDebug
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tt01-update-pair/TT01_Update_Test_v0.3.2.apk"
+          cd "$RUNNER_TEMP/tt01-update-pair"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          aapt="$ANDROID_HOME/build-tools/35.0.0/aapt"
+          for f in *.apk; do
+            "$signer" verify --print-certs "$f" | tee "$f.signer.txt"
+            "$aapt" dump badging "$f" > "$f.badging.txt"
+            head -n 1 "$f.badging.txt"
+          done
+          diff <(grep 'certificate SHA-256 digest:' TT01_Base_v0.3.1.apk.signer.txt) <(grep 'certificate SHA-256 digest:' TT01_Update_Test_v0.3.2.apk.signer.txt)
+          grep "versionCode='9'" TT01_Base_v0.3.1.apk.badging.txt
+          grep "versionCode='10'" TT01_Update_Test_v0.3.2.apk.badging.txt
+          sha256sum *.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tt01-update-test-pair
+          path: ${{ runner.temp }}/tt01-update-pair/
           if-no-files-found: error
           retention-days: 7
       - name: Print lint summary

@@ -23,13 +23,14 @@ public final class PilotService extends Service {
     public static boolean enabled(Context c){if(!prefs(c).getBoolean("auto_start",false))return false;try{config(c);return true;}catch(IllegalArgumentException e){return false;}}
     private static PilotConfig config(Context c){SharedPreferences p=prefs(c);return new PilotConfig(p.getInt("mode",-1),p.getInt("uplink",-1),p.getString("radio",""));}
     public static void enable(Context c){
+        if(LocalUpdateActivity.maintenance)throw new IllegalStateException("更新画面を閉じてください");
         config(c);
         if(!prefs(c).edit().putBoolean("auto_start",true).commit())throw new IllegalStateException("設定保存失敗");
         try{c.startForegroundService(new Intent(c,PilotService.class));}
         catch(RuntimeException e){prefs(c).edit().putBoolean("auto_start",false).commit();throw e;}
     }
     public static void disable(Context c){
-        prefs(c).edit().putBoolean("auto_start",false).commit();
+        if(!prefs(c).edit().putBoolean("auto_start",false).commit())throw new IllegalStateException("停止設定保存失敗");
         c.stopService(new Intent(c,PilotService.class));
     }
     @Override public void onCreate(){
@@ -44,7 +45,7 @@ public final class PilotService extends Service {
         running=true;handler.removeCallbacks(poll);handler.post(poll);return START_STICKY;
     }
     private Notification notification(String message){
-        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,DashboardActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.pilot_icon).setContentTitle("TT01 Pilot 常駐監視").setContentText(message).setStyle(new Notification.BigTextStyle().bigText(message)).setContentIntent(open).setOngoing(true).build();
     }
     private String summary(){

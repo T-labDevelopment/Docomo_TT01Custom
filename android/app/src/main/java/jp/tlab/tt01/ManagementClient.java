@@ -40,7 +40,7 @@ final class ManagementClient {
             SharedPreferences p=context.getSharedPreferences("pilot_network",Context.MODE_PRIVATE);
             PilotConfig cfg=new PilotConfig(p.getInt("mode",-1),p.getInt("uplink",-1),p.getString("radio",""));
             JSONObject record=new RegistrationStore(context).load();
-            if(record==null){disconnect();state("未登録");return;}
+            if(record==null){disconnect();PilotStatus.registration("未登録");state("未登録");return;}
             String id=record.getString("serverId"),token=record.getString("serverToken");
             if(!RegistrationRules.valid(id,128)||!RegistrationRules.valid(token,2047)){disconnect();state("登録情報不正");return;}
             // Header tokens must be printable ASCII; never log token or URL query.
@@ -78,7 +78,7 @@ final class ManagementClient {
     private synchronized void opened(long g,WebSocket ws){
         if(stopped||g!=generation||ws!=socket){ws.cancel();return;}
         try{
-            JSONObject data=new JSONObject().put("role","server").put("agent","TT01 Android ARM32").put("agentVersion","0.3.0-pilot");
+            JSONObject data=new JSONObject().put("role","server").put("agent","TT01 Android ARM32").put("agentVersion",BuildConfig.VERSION_NAME+"-pilot");
             if(!ws.send(new JSONObject().put("type","hello").put("data",data).toString())){failed("hello送信失敗",false);return;}
             deadline=SystemClock.elapsedRealtime()+15000;state("hello承認待ち");
         }catch(Exception e){failed("hello生成失敗",false);}

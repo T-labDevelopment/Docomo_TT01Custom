@@ -16,12 +16,12 @@ final class PilotStatus {
     static synchronized void registration(String s){if(!s.equals(registration)){registration=s;note("登録: "+s);}}
     static synchronized void network(String s){network=s;}
     static synchronized String snapshot(boolean running){
-        StringBuilder b=new StringBuilder("TT01 WebTRX Pilot 0.3.0\n")
+        StringBuilder b=new StringBuilder("TT01 WebTRX Pilot "+BuildConfig.VERSION_NAME+"\n")
             .append("常駐サービス: ").append(running?"稼働":"停止").append('\n')
             .append("登録: ").append(registration).append('\n').append("管理サーバー: ").append(management).append('\n')
             .append("ネットワーク / 無線機候補: ").append(network).append('\n')
             .append("CI-V / RX / TX / WebRTC: 遠隔運用未統合\nPTT: 制御未実装（実機状態未確認）\n")
-            .append("更新: ローカルAPK検証 / 手動適用\n\n動作ログ（最大80件）\n");
+            .append("更新: LAN/USB APK検証 / 手動適用\n\n動作ログ（最大80件）\n");
         for(String line:log)b.append(line).append('\n');
         return b.toString();
     }

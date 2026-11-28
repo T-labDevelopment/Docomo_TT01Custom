@@ -31,7 +31,7 @@ public final class MainActivity extends Activity {
         usb = (UsbManager)getSystemService(USB_SERVICE);
         core = new File(getApplicationInfo().nativeLibraryDir, "libwebtrx_exec.so");
         LinearLayout base = new LinearLayout(this); base.setOrientation(LinearLayout.VERTICAL); base.setPadding(24,16,24,16);
-        TextView title = new TextView(this); title.setText("TT01 WebTRX Pilot 0.3.0 / 実機評価"); title.setTextSize(24); base.addView(title);
+        TextView title = new TextView(this); title.setText("TT01 WebTRX Pilot 0.3.1 / 実機評価"); title.setTextSize(24); base.addView(title);
         LinearLayout bar = new LinearLayout(this); base.addView(bar);
         button(bar,"再調査",this::refresh); button(bar,"USB許可",this::chooseUsb);
         button(bar,"起動試験",this::confirmLaunch); button(bar,"停止",this::stopCore);
