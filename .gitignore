@@ -1,0 +1,17 @@
+logs/
+*.log
+config.yaml
+*.apk
+adbkey*
+.gradle/
+local.properties
+**/build/
+out/
+android/app/src/main/jniLibs/**/*.so
+*.bundle
+bench.log
+__pycache__/
+*.zip
+*.keystore
+*.jks
+.env*

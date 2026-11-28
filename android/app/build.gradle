@@ -1,0 +1,15 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'jp.tlab.tt01'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'jp.tlab.tt01'
+        minSdk 26
+        targetSdk 28 // Internal Android 8 bench deployment; not Play distribution.
+        versionCode 2
+        versionName '0.1.0'
+        ndk { abiFilters 'armeabi-v7a' }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libwebtrx_exec.so'] } }
+}
