@@ -119,7 +119,7 @@ public final class RadioLabActivity extends Activity {
             if(!visible)return "中断";
             if(count==0)return "USB入力サンプルなし";
             return String.format(Locale.ROOT,"USB受信音声: %d samples, RMS %.1f / 32768 (48k mono、経路確認済み、保存なし)",count,Math.sqrt((double)squares/count));
-        }finally{if(r.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)r.stop();r.release();}
+        }finally{try{if(r.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)r.stop();}finally{r.release();}}
     }
     private interface Task{String run()throws Exception;}
     private void start(Task task){

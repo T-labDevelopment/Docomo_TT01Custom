@@ -19,7 +19,7 @@ public final class MainActivity extends Activity {
     private TextView output;
     private UsbManager usb;
     private File core;
-    private Process child;
+    private java.lang.Process child;
     private boolean starting;
     private boolean active = true;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -89,7 +89,7 @@ public final class MainActivity extends Activity {
         try {
             File dir=new File(getFilesDir(),"server"); if(!dir.isDirectory()&&!dir.mkdirs()) throw new IOException("mkdir failed");
             ProcessBuilder pb=new ProcessBuilder(core.getAbsolutePath()); pb.directory(dir); pb.environment().put("HOME",dir.getAbsolutePath()); pb.redirectErrorStream(true); pb.redirectOutput(new File(dir,"bench.log"));
-            child=pb.start(); final Process p=child;
+            child=pb.start(); final java.lang.Process p=child;
             new Thread(()->{try{p.waitFor();}catch(InterruptedException e){Thread.currentThread().interrupt();} runOnUiThread(()->{if(active&&child==p){child=null;refresh();}});},"core-wait").start();
         } catch(IOException e){Toast.makeText(this,e.toString(),Toast.LENGTH_LONG).show();}
         finally {starting=false;refresh();}
