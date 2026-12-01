@@ -11,8 +11,8 @@ if($Serial -notmatch '^[A-Za-z0-9_.:\-\[\]]+$'){throw 'Invalid serial'}
 $state=(& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
 if($LASTEXITCODE -ne 0 -or $state -ne 'device'){throw 'TT01 not authorized/connected'}
 if($Mode -eq 'Install'){
-    $apk=Join-Path $PSScriptRoot 'TT01_Base_v0.3.7.apk'
-    $expected='e564217f4242e3645bea44f668f9f0f108278f285be5944cec306f181bb9c1aa'
+    $apk=Join-Path $PSScriptRoot 'TT01_Base_v0.4.0.apk'
+    $expected='cd8e3fc9f3637ee11dbd412c07ed1c0c7057a18ead26c78226655d1a726129ec'
     if((Get-FileHash -LiteralPath $apk -Algorithm SHA256).Hash -ne $expected){throw 'APK SHA256 mismatch'}
     & $adb -s $Serial shell getprop ro.build.version.sdk
     & $adb -s $Serial shell getprop ro.product.cpu.abilist
