@@ -6,8 +6,8 @@ android {
         applicationId 'jp.tlab.tt01'
         minSdk 26
         targetSdk 28 // Internal Android 8 bench deployment; not Play distribution.
-        versionCode (project.hasProperty('tt01UpdateProbe') ? 16 : 15)
-        versionName (project.hasProperty('tt01UpdateProbe') ? '0.3.8-update-test' : '0.3.7')
+        versionCode (project.hasProperty('tt01UpdateProbe') ? 18 : 17)
+        versionName (project.hasProperty('tt01UpdateProbe') ? '0.4.1-update-test' : '0.4.0')
         ndk { abiFilters 'armeabi-v7a' }
     }
     buildFeatures { buildConfig true }
